@@ -1,4 +1,4 @@
-"""Canonical Pydantic data contracts for the valuation and calibration pipeline."""
+"""Canonical Pydantic data contracts and external I/O adapters."""
 
 from src.schemas.enums import (
     CouponFrequency,
@@ -13,6 +13,15 @@ from src.schemas.instruments import (
     SovereignQuote,
     TradeObservation,
     ValuationRequest,
+)
+from src.schemas.loader import (
+    load_bonds,
+    load_sovereign_quotes,
+    load_trades,
+    load_valuation_requests,
+    save_bonds,
+    save_sovereign_quotes,
+    save_trades,
 )
 from src.schemas.valuation import (
     CalibrationStratumMetric,
@@ -36,4 +45,11 @@ __all__ = [
     "ValuationPrediction",
     "ValuationRequest",
     "YieldInterval",
+    "load_bonds",
+    "load_sovereign_quotes",
+    "load_trades",
+    "load_valuation_requests",
+    "save_bonds",
+    "save_sovereign_quotes",
+    "save_trades",
 ]
