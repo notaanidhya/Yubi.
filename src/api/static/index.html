@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yubi Fixed-Income Desk — Illiquid Valuation & Conformal Calibration</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #F6F4EF;
+      --bg-surface: #FCFBF8;
+      --bg-well: #EDE9E0;
+      --border-hairline: #D8D2C5;
+      --ink-primary: #1E242B;
+      --ink-secondary: #5B626B;
+      --accent-pine: #1B5E4A;
+      --accent-pine-dark: #144738;
+      --accent-pine-soft: rgba(27, 94, 74, 0.11);
+      --accent-copper: #B86B2B;
+      --accent-copper-soft: rgba(184, 107, 43, 0.14);
+      --accent-slate-blue: #2F5572;
+      --alert-terracotta: #A63A32;
+      --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+      --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .shell {
+      max-width: 1340px;
+      margin: 0 auto;
+      padding: 20px 24px 40px;
+    }
+
+    /* Editorial Masthead */
+    .masthead {
+      border-top: 2px solid var(--ink-primary);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 14px 0;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+    .masthead-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-pine);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+    .masthead h1 {
+      font-family: var(--font-serif);
+      font-size: 28px;
+      line-height: 1.15;
+      font-weight: 600;
+      margin: 0;
+      color: var(--ink-primary);
+    }
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0;
+      border: 1px solid var(--border-hairline);
+      background: var(--bg-surface);
+      border-radius: 4px;
+    }
+    .meta-cell {
+      padding: 7px 12px;
+      border-right: 1px solid var(--border-hairline);
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+    }
+    .meta-cell:last-child { border-right: none; }
+    .meta-label {
+      display: block;
+      color: var(--ink-secondary);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .meta-val { font-weight: 600; color: var(--ink-primary); }
+
+    /* Two-column Swiss Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+      padding: 16px;
+    }
+    .panel-title {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-secondary);
+      border-bottom: 1px solid var(--border-hairline);
+      padding-bottom: 8px;
+      margin: 0 0 14px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* Left Rail Presets & Form */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .preset-btn {
+      text-align: left;
+      background: var(--bg-well);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+      padding: 8px 10px;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      font-size: 12px;
+      color: var(--ink-primary);
+      transition: border-color 120ms ease, background 120ms ease;
+    }
+    .preset-btn:hover { border-color: var(--accent-pine); }
+    .preset-btn.active {
+      background: var(--accent-pine-soft);
+      border-color: var(--accent-pine);
+      font-weight: 600;
+    }
+    .preset-sub {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--ink-secondary);
+      margin-top: 2px;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 11px;
+    }
+    .field {
+      margin-bottom: 11px;
+    }
+    .field label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      margin-bottom: 4px;
+    }
+    .field label span.mono-val {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-primary);
+      font-weight: 600;
+    }
+    select, input[type="number"] {
+      width: 100%;
+      padding: 7px 9px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-primary);
+    }
+    select:focus, input[type="number"]:focus {
+      outline: none;
+      border-color: var(--accent-pine);
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-pine);
+      cursor: pointer;
+    }
+
+    .check-row {
+      display: flex;
+      gap: 14px;
+      margin: 8px 0 14px;
+      font-size: 12px;
+      color: var(--ink-primary);
+    }
+    .check-row label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .check-row input { accent-color: var(--accent-pine); }
+
+    .run-btn {
+      width: 100%;
+      padding: 10px 14px;
+      background: var(--accent-pine);
+      color: #FCFBF8;
+      border: 1px solid var(--accent-pine-dark);
+      border-radius: 4px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 120ms ease;
+    }
+    .run-btn:hover { background: var(--accent-pine-dark); }
+
+    /* Right Workspace */
+    .main-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* 4-Cell KPI Ledger Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 4px;
+    }
+    @media (max-width: 720px) {
+      .kpi-strip { grid-template-columns: 1fr 1fr; }
+    }
+    .kpi-cell {
+      padding: 14px 16px;
+      border-right: 1px solid var(--border-hairline);
+    }
+    .kpi-cell:last-child { border-right: none; }
+    .kpi-name {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-secondary);
+      margin-bottom: 5px;
+    }
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 22px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+    .kpi-sub {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+      color: var(--ink-secondary);
+      margin-top: 3px;
+    }
+
+    /* Architectural Tag (No Pills) */
+    .tag-square {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 7px;
+      border: 1px solid var(--border-hairline);
+      border-radius: 3px;
+      background: var(--bg-well);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+    .dot-sq {
+      width: 7px;
+      height: 7px;
+      display: inline-block;
+      border-radius: 1px;
+    }
+
+    .split-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 860px) {
+      .split-row { grid-template-columns: 1fr; }
+    }
+
+    /* Financial Ledger Table */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+    }
+    th, td {
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border-hairline);
+      text-align: right;
+    }
+    th:first-child, td:first-child { text-align: left; }
+    thead th {
+      background: var(--bg-well);
+      color: var(--ink-secondary);
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 600;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+
+    .svg-box {
+      width: 100%;
+      display: block;
+    }
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-secondary);
+      margin-top: 8px;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .err-banner {
+      display: none;
+      padding: 9px 12px;
+      border: 1px solid var(--alert-terracotta);
+      background: rgba(166, 58, 50, 0.08);
+      color: var(--alert-terracotta);
+      border-radius: 4px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="masthead">
+      <div>
+        <div class="masthead-kicker">Yubi | Yubi Wealth — Fixed-Income Quantitative Workbench</div>
+        <h1>Illiquid Bond Valuation &amp; Conformal Uncertainty</h1>
+      </div>
+      <div class="meta-strip" id="meta-strip">
+        <div class="meta-cell"><span class="meta-label">Dataset</span><span class="meta-val" id="m-records">—</span></div>
+        <div class="meta-cell"><span class="meta-label">CQR 90% Cov</span><span class="meta-val" id="m-cov90">—</span></div>
+        <div class="meta-cell"><span class="meta-label">Calibration ECE</span><span class="meta-val" id="m-ece">—</span></div>
+        <div class="meta-cell"><span class="meta-label">Single p99</span><span class="meta-val" id="m-p99">—</span></div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Left Parameter Rail -->
+      <aside class="panel">
+        <h2 class="panel-title">
+          <span>Instrument &amp; Stress Controls</span>
+          <span class="tag-square" id="active-tier-tag"><span class="dot-sq" style="background: var(--accent-pine)"></span>—</span>
+        </h2>
+
+        <div class="preset-grid" id="preset-grid"></div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Rating</label>
+            <select id="f-rating">
+              <option>AAA</option><option>AA+</option><option>AA</option><option>AA-</option>
+              <option>A+</option><option>A</option><option>A-</option>
+              <option>BBB+</option><option>BBB</option><option>BBB-</option>
+              <option>BB+</option><option>BB</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Sector</label>
+            <select id="f-sector">
+              <option value="PSU_FINANCIAL">PSU_FINANCIAL</option>
+              <option value="BANKING">BANKING</option>
+              <option value="NBFC">NBFC</option>
+              <option value="INFRASTRUCTURE">INFRASTRUCTURE</option>
+              <option value="MANUFACTURING">MANUFACTURING</option>
+              <option value="ENERGY">ENERGY</option>
+              <option value="TELECOM_TECH">TELECOM_TECH</option>
+              <option value="REAL_ESTATE">REAL_ESTATE</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Seniority</label>
+            <select id="f-seniority">
+              <option value="SENIOR_SECURED">SENIOR_SECURED</option>
+              <option value="SENIOR_UNSECURED">SENIOR_UNSECURED</option>
+              <option value="SUBORDINATED">SUBORDINATED</option>
+              <option value="TIER_2">TIER_2</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Day Count</label>
+            <select id="f-daycount">
+              <option value="ACT/ACT">ACT/ACT</option>
+              <option value="ACT/365F">ACT/365F</option>
+              <option value="ACT/360">ACT/360</option>
+              <option value="30/360">30/360</option>
+              <option value="30E/360">30E/360</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Coupon (%)</label>
+            <input type="number" id="f-coupon" step="0.05" min="0" max="25" value="8.50" />
+          </div>
+          <div class="field">
+            <label>Rem. Maturity (Yrs)</label>
+            <input type="number" id="f-tenor" step="0.25" min="0.1" max="30" value="4.0" />
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label>Issue Size (Cr)</label>
+            <input type="number" id="f-size" step="25" min="5" max="10000" value="450" />
+          </div>
+          <div class="field">
+            <label>Net Leverage (x)</label>
+            <input type="number" id="f-lev" step="0.2" min="0.1" max="30" value="3.2" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>
+            <span>Days Since Last Trade (τ)</span>
+            <span class="mono-val" id="lbl-stale">16 d</span>
+          </label>
+          <input type="range" id="f-stale" min="0" max="180" step="1" value="16" />
+        </div>
+
+        <div class="field">
+          <label>
+            <span>Parallel Curve Shock (bps)</span>
+            <span class="mono-val" id="lbl-shock">0 bps</span>
+          </label>
+          <input type="range" id="f-shock" min="-100" max="250" step="5" value="0" />
+        </div>
+
+        <div class="check-row">
+          <label><input type="checkbox" id="f-callable" /> Callable</label>
+          <label><input type="checkbox" id="f-listed" checked /> Listed</label>
+        </div>
+
+        <button class="run-btn" id="btn-run">Run Valuation &amp; Stress Sweep</button>
+      </aside>
+
+      <!-- Right Analytical Workspace -->
+      <main class="main-stack">
+        <div class="err-banner" id="err-banner"></div>
+
+        <section class="kpi-strip">
+          <div class="kpi-cell">
+            <div class="kpi-name">Fair Clean Price</div>
+            <div class="kpi-value" id="k-price">—</div>
+            <div class="kpi-sub" id="k-dirty">Dirty: — | AI: —</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-name">Calibrated Point YTM</div>
+            <div class="kpi-value" id="k-ytm">—</div>
+            <div class="kpi-sub" id="k-ood">OOD Dist: — | Mult: —</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-name">90% Conformal Band</div>
+            <div class="kpi-value" id="k-band-w">—</div>
+            <div class="kpi-sub" id="k-band-p">Price: [— , —]</div>
+          </div>
+          <div class="kpi-cell">
+            <div class="kpi-name">Analytical Risk Greeks</div>
+            <div class="kpi-value" id="k-dur">—</div>
+            <div class="kpi-sub" id="k-greeks">Conv: — | DV01: —</div>
+          </div>
+        </section>
+
+        <section class="split-row">
+          <div class="panel">
+            <h2 class="panel-title"><span>Yield Attribution Waterfall</span><span class="mono-val" id="wf-total">—</span></h2>
+            <svg class="svg-box" id="svg-waterfall" viewBox="0 0 520 210"></svg>
+          </div>
+          <div class="panel">
+            <h2 class="panel-title"><span>Nested Conformal Price &amp; Yield Bands</span><span>50% / 90% / 95%</span></h2>
+            <svg class="svg-box" id="svg-intervals" viewBox="0 0 520 210"></svg>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2 class="panel-title">
+            <span>Epistemic Staleness Sensitivity (τ: 1d &rarr; 180d)</span>
+            <span>90% Yield Interval Widening</span>
+          </h2>
+          <svg class="svg-box" id="svg-staleness" viewBox="0 0 880 215"></svg>
+        </section>
+
+        <section class="split-row">
+          <div class="panel">
+            <h2 class="panel-title"><span>Calibration Reliability Diagram</span><span>Nominal vs Empirical</span></h2>
+            <svg class="svg-box" id="svg-reliability" viewBox="0 0 480 250"></svg>
+            <div class="legend-row">
+              <span class="legend-item"><span class="dot-sq" style="background: var(--accent-pine)"></span>Mondrian CQR (Ours)</span>
+              <span class="legend-item"><span class="dot-sq" style="background: var(--accent-copper)"></span>Uncalibrated LGBM</span>
+              <span class="legend-item"><span class="dot-sq" style="background: var(--ink-secondary)"></span>Homoscedastic Ridge</span>
+            </div>
+          </div>
+          <div class="panel">
+            <h2 class="panel-title"><span>Mondrian Stratum Audit (90% Target)</span><span>Out-of-Time Test</span></h2>
+            <table>
+              <thead>
+                <tr>
+                  <th>Stratum</th>
+                  <th>N</th>
+                  <th>Emp. Cov</th>
+                  <th>Width (bps)</th>
+                  <th>Winkler90</th>
+                </tr>
+              </thead>
+              <tbody id="stratum-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    let state = { asOfDate: "2026-06-15", presets: [], activePresetIdx: 1, report: null };
+
+    function el(tag, attrs = {}, text = null) {
+      const node = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      if (text !== null) node.textContent = text;
+      return node;
+    }
+
+    function addDays(isoDate, days) {
+      const d = new Date(isoDate + "T00:00:00Z");
+      d.setUTCDate(d.getUTCDate() + Math.round(days));
+      return d.toISOString().slice(0, 10);
+    }
+
+    function tierColor(tier) {
+      if (tier === "LIQUID") return "#1B5E4A";
+      if (tier === "THIN") return "#B86B2B";
+      return "#A63A32";
+    }
+
+    function renderTierTag(tier) {
+      const tag = document.getElementById("active-tier-tag");
+      tag.innerHTML = `<span class="dot-sq" style="background:${tierColor(tier)}"></span>${tier}`;
+    }
+
+    function readFormPayload() {
+      const tenorYears = Math.max(0.1, parseFloat(document.getElementById("f-tenor").value) || 4.0);
+      const couponPct = Math.max(0.0, parseFloat(document.getElementById("f-coupon").value) || 8.5);
+      const sizeCr = Math.max(5.0, parseFloat(document.getElementById("f-size").value) || 250.0);
+      const lev = Math.max(0.1, parseFloat(document.getElementById("f-lev").value) || 2.5);
+      const stale = Math.max(0.0, parseFloat(document.getElementById("f-stale").value) || 0.0);
+      const shock = parseFloat(document.getElementById("f-shock").value) || 0.0;
+
+      const req = {
+        as_of_date: state.asOfDate,
+        bond: {
+          isin: "INE_DESK_UI_01",
+          issuer_id: "UI_ISSUER",
+          issue_date: addDays(state.asOfDate, -365),
+          maturity_date: addDays(state.asOfDate, tenorYears * 365.25),
+          face_value: 100.0,
+          coupon_rate: couponPct / 100.0,
+          coupon_frequency: 2,
+          day_count: document.getElementById("f-daycount").value,
+          rating: document.getElementById("f-rating").value,
+          sector: document.getElementById("f-sector").value,
+          seniority: document.getElementById("f-seniority").value,
+          issue_size_cr: sizeCr,
+          is_callable: document.getElementById("f-callable").checked,
+          is_putable: false,
+          is_listed: document.getElementById("f-listed").checked,
+          issuer_leverage: lev,
+          interest_coverage: Math.max(0.5, 9.0 - lev * 0.7),
+        },
+        days_since_last_trade: stale,
+        trailing_30d_trade_count: stale <= 5 ? 8 : (stale <= 30 ? 2 : 0),
+        trailing_30d_volume_cr: stale <= 5 ? 35.0 : (stale <= 30 ? 8.0 : 0.0),
+        last_observed_yield: null,
+        confidence_levels: [0.5, 0.9, 0.95],
+      };
+      return { request: req, curve_shock_bps: shock };
+    }
+
+    function applyPreset(idx) {
+      state.activePresetIdx = idx;
+      document.querySelectorAll(".preset-btn").forEach((b, i) => {
+        b.classList.toggle("active", i === idx);
+      });
+      const req = state.presets[idx].request;
+      const b = req.bond;
+      const d1 = new Date(req.as_of_date + "T00:00:00Z");
+      const d2 = new Date(b.maturity_date + "T00:00:00Z");
+      const yrs = Math.max(0.25, ((d2 - d1) / (86400000 * 365.25))).toFixed(2);
+
+      document.getElementById("f-rating").value = b.rating;
+      document.getElementById("f-sector").value = b.sector;
+      document.getElementById("f-seniority").value = b.seniority;
+      document.getElementById("f-daycount").value = b.day_count;
+      document.getElementById("f-coupon").value = (b.coupon_rate * 100).toFixed(2);
+      document.getElementById("f-tenor").value = yrs;
+      document.getElementById("f-size").value = b.issue_size_cr;
+      document.getElementById("f-lev").value = b.issuer_leverage;
+      document.getElementById("f-stale").value = Math.min(180, Math.round(req.days_since_last_trade));
+      document.getElementById("f-callable").checked = b.is_callable;
+      document.getElementById("f-listed").checked = b.is_listed;
+      document.getElementById("lbl-stale").textContent = `${Math.round(req.days_since_last_trade)} d`;
+      runValuation();
+    }
+
+    function renderWaterfall(pred) {
+      const svg = document.getElementById("svg-waterfall");
+      svg.innerHTML = "";
+      const a = pred.attribution;
+      document.getElementById("wf-total").textContent = `${(a.total_yield * 100).toFixed(2)}%`;
+
+      const items = [
+        { label: "Sovereign Base", val: a.risk_free_yield * 100, color: "#1B5E4A" },
+        { label: "Credit Matrix", val: a.matrix_spread * 100, color: "#2F5572" },
+        { label: "Illiquidity Prem.", val: a.illiquidity_premium * 100, color: "#B86B2B" },
+        { label: "ML Residual", val: a.ml_residual_spread * 100, color: a.ml_residual_spread >= 0 ? "#5B626B" : "#A63A32" },
+        { label: "Fair Point YTM", val: a.total_yield * 100, color: "#1E242B" },
+      ];
+
+      const maxX = Math.max(12, Math.ceil(a.total_yield * 100 + 1.5));
+      const padL = 115, padR = 65, w = 520 - padL - padR;
+      let running = 0;
+
+      items.forEach((it, idx) => {
+        const y = 20 + idx * 36;
+        svg.appendChild(el("text", {
+          x: padL - 10, y: y + 16, "text-anchor": "end",
+          "font-family": "IBM Plex Sans, sans-serif", "font-size": 11.5, fill: "#5B626B"
+        }, it.label));
+
+        let x0, bw;
+        if (idx === items.length - 1) {
+          x0 = 0;
+          bw = Math.max(2, (it.val / maxX) * w);
+        } else {
+          const next = running + it.val;
+          const lo = Math.min(running, next);
+          const hi = Math.max(running, next);
+          x0 = Math.max(0, (lo / maxX) * w);
+          bw = Math.max(2, ((hi - lo) / maxX) * w);
+          running = next;
+        }
+
+        svg.appendChild(el("line", { x1: padL, y1: y + 26, x2: padL + w, y2: y + 26, stroke: "#EDE9E0" }));
+        svg.appendChild(el("rect", {
+          x: padL + x0, y: y + 4, width: bw, height: 16, rx: 2, fill: it.color
+        }));
+        const sign = idx > 0 && idx < 4 && it.val >= 0 ? "+" : "";
+        svg.appendChild(el("text", {
+          x: padL + x0 + bw + 8, y: y + 16,
+          "font-family": "IBM Plex Mono, monospace", "font-size": 11, fill: "#1E242B", "font-weight": 600
+        }, `${sign}${it.val.toFixed(2)}%`));
+      });
+    }
+
+    function renderIntervals(pred) {
+      const svg = document.getElementById("svg-intervals");
+      svg.innerHTML = "";
+      const levels = ["0.95", "0.9", "0.5"];
+      const ivs = levels.map(k => ({ k, ...pred.intervals[k] }));
+      const minY = Math.min(...ivs.map(d => d.yield_low)) * 100 - 0.35;
+      const maxY = Math.max(...ivs.map(d => d.yield_high)) * 100 + 0.35;
+      const span = Math.max(0.5, maxY - minY);
+      const padL = 62, padR = 24, w = 520 - padL - padR;
+
+      const xOf = yPct => padL + ((yPct - minY) / span) * w;
+
+      const fills = { "0.95": "rgba(184,107,43,0.18)", "0.9": "rgba(27,94,74,0.20)", "0.5": "#1B5E4A" };
+      const labels = { "0.95": "95% Band", "0.9": "90% Band", "0.5": "50% Band" };
+
+      ivs.forEach((d, idx) => {
+        const y = 32 + idx * 48;
+        const x1 = xOf(d.yield_low * 100);
+        const x2 = xOf(d.yield_high * 100);
+        svg.appendChild(el("text", {
+          x: padL - 10, y: y + 14, "text-anchor": "end",
+          "font-family": "IBM Plex Mono, monospace", "font-size": 11, fill: "#5B626B"
+        }, labels[d.k]));
+        svg.appendChild(el("rect", {
+          x: x1, y: y, width: Math.max(3, x2 - x1), height: 18, rx: 2,
+          fill: fills[d.k], stroke: d.k === "0.95" ? "#B86B2B" : "#1B5E4A", "stroke-width": 1
+        }));
+        svg.appendChild(el("text", {
+          x: (x1 + x2) / 2, y: y - 5, "text-anchor": "middle",
+          "font-family": "IBM Plex Mono, monospace", "font-size": 10.5, fill: "#1E242B"
+        }, `${(d.yield_low * 100).toFixed(2)}% – ${(d.yield_high * 100).toFixed(2)}% (${d.width_bps.toFixed(0)} bps)`));
+      });
+
+      const px = xOf(pred.point_yield * 100);
+      svg.appendChild(el("line", {
+        x1: px, y1: 18, x2: px, y2: 174, stroke: "#1E242B", "stroke-width": 1.8, "stroke-dasharray": "3,2"
+      }));
+      svg.appendChild(el("text", {
+        x: px, y: 192, "text-anchor": "middle",
+        "font-family": "IBM Plex Mono, monospace", "font-size": 11, fill: "#1E242B", "font-weight": 600
+      }, `Point: ${(pred.point_yield * 100).toFixed(2)}% | ₹${pred.point_clean_price.toFixed(2)}`));
+    }
+
+    function renderStalenessCurve(points) {
+      const svg = document.getElementById("svg-staleness");
+      svg.innerHTML = "";
+      if (!points || !points.length) return;
+
+      const padL = 58, padR = 26, padT = 18, padB = 34;
+      const W = 880 - padL - padR, H = 215 - padT - padB;
+      const minX = 0, maxX = Math.max(...points.map(p => p.days_since_last_trade), 180);
+      const minY = Math.min(...points.map(p => p.yield_low_90)) * 100 - 0.25;
+      const maxY = Math.max(...points.map(p => p.yield_high_90)) * 100 + 0.25;
+      const xOf = d => padL + ((d - minX) / (maxX - minX)) * W;
+      const yOf = yPct => padT + H - ((yPct - minY) / Math.max(0.4, maxY - minY)) * H;
+
+      // Regime boundaries (5d LIQUID->THIN, 30d THIN->DARK)
+      [5, 30].forEach(bound => {
+        const bx = xOf(bound);
+        svg.appendChild(el("line", { x1: bx, y1: padT, x2: bx, y2: padT + H, stroke: "#D8D2C5", "stroke-dasharray": "4,3" }));
+        svg.appendChild(el("text", {
+          x: bx + 4, y: padT + 11, "font-family": "IBM Plex Mono, monospace", "font-size": 10, fill: "#5B626B"
+        }, `${bound}d`));
+      });
+
+      // Shaded 90% conformal area
+      const topPts = points.map(p => `${xOf(p.days_since_last_trade)},${yOf(p.yield_high_90 * 100)}`);
+      const botPts = [...points].reverse().map(p => `${xOf(p.days_since_last_trade)},${yOf(p.yield_low_90 * 100)}`);
+      svg.appendChild(el("polygon", {
+        points: [...topPts, ...botPts].join(" "),
+        fill: "rgba(184, 107, 43, 0.16)", stroke: "none"
+      }));
+
+      // Center line
+      const linePts = points.map(p => `${xOf(p.days_since_last_trade)},${yOf(p.point_yield * 100)}`).join(" ");
+      svg.appendChild(el("polyline", { points: linePts, fill: "none", stroke: "#1B5E4A", "stroke-width": 2.2 }));
+
+      // Axis frame + points
+      svg.appendChild(el("line", { x1: padL, y1: padT + H, x2: padL + W, y2: padT + H, stroke: "#5B626B" }));
+      svg.appendChild(el("line", { x1: padL, y1: padT, x2: padL, y2: padT + H, stroke: "#5B626B" }));
+
+      [minY, (minY + maxY) / 2, maxY].forEach(yv => {
+        svg.appendChild(el("text", {
+          x: padL - 8, y: yOf(yv) + 4, "text-anchor": "end",
+          "font-family": "IBM Plex Mono, monospace", "font-size": 10.5, fill: "#5B626B"
+        }, `${yv.toFixed(1)}%`));
+      });
+
+      points.forEach(p => {
+        const cx = xOf(p.days_since_last_trade);
+        const cy = yOf(p.point_yield * 100);
+        svg.appendChild(el("circle", { cx, cy, r: 3.2, fill: "#1B5E4A" }));
+        svg.appendChild(el("text", {
+          x: cx, y: padT + H + 14, "text-anchor": "middle",
+          "font-family": "IBM Plex Mono, monospace", "font-size": 10, fill: "#5B626B"
+        }, `${Math.round(p.days_since_last_trade)}d`));
+        svg.appendChild(el("text", {
+          x: cx, y: yOf(p.yield_high_90 * 100) - 5, "text-anchor": "middle",
+          "font-family": "IBM Plex Mono, monospace", "font-size": 9.5, fill: "#B86B2B"
+        }, `${p.width_90_bps.toFixed(0)}bp`));
+      });
+    }
+
+    function renderReliabilityAndTable(report) {
+      const svg = document.getElementById("svg-reliability");
+      svg.innerHTML = "";
+      const padL = 48, padR = 20, padT = 16, padB = 34;
+      const W = 480 - padL - padR, H = 250 - padT - padB;
+      const xOf = p => padL + ((p - 0.40) / 0.60) * W;
+      const yOf = p => padT + H - ((p - 0.40) / 0.60) * H;
+
+      [0.5, 0.7, 0.9].forEach(g => {
+        svg.appendChild(el("line", { x1: padL, y1: yOf(g), x2: padL + W, y2: yOf(g), stroke: "#EDE9E0" }));
+        svg.appendChild(el("text", {
+          x: padL - 7, y: yOf(g) + 4, "text-anchor": "end",
+          "font-family": "IBM Plex Mono, monospace", "font-size": 10.5, fill: "#5B626B"
+        }, `${Math.round(g * 100)}%`));
+      });
+      [0.5, 0.9, 0.95].forEach(nx => {
+        svg.appendChild(el("text", {
+          x: xOf(nx), y: padT + H + 16, "text-anchor": "middle",
+          "font-family": "IBM Plex Mono, monospace", "font-size": 10.5, fill: "#5B626B"
+        }, `${Math.round(nx * 100)}%`));
+      });
+
+      // Ideal diagonal
+      svg.appendChild(el("line", {
+        x1: xOf(0.45), y1: yOf(0.45), x2: xOf(0.98), y2: yOf(0.98),
+        stroke: "#1E242B", "stroke-dasharray": "4,3", "stroke-width": 1.2
+      }));
+
+      const byName = Object.fromEntries(report.model_comparison.map(r => [r.model_name, r]));
+      const series = [
+        { row: byName["Homoscedastic Ridge (Test)"], color: "#5B626B" },
+        { row: byName["Uncalibrated LGBM (Test)"], color: "#B86B2B" },
+        { row: byName["Mondrian CQR + OOD (Test)"], color: "#1B5E4A" },
+      ];
+
+      series.forEach(s => {
+        if (!s.row) return;
+        const pts = [[0.50, s.row.cov_50], [0.90, s.row.cov_90], [0.95, s.row.cov_95]];
+        svg.appendChild(el("polyline", {
+          points: pts.map(([x, y]) => `${xOf(x)},${yOf(y)}`).join(" "),
+          fill: "none", stroke: s.color, "stroke-width": 2.1
+        }));
+        pts.forEach(([x, y]) => svg.appendChild(el("circle", { cx: xOf(x), cy: yOf(y), r: 3.6, fill: s.color })));
+      });
+
+      svg.appendChild(el("line", { x1: padL, y1: padT + H, x2: padL + W, y2: padT + H, stroke: "#5B626B" }));
+      svg.appendChild(el("line", { x1: padL, y1: padT, x2: padL, y2: padT + H, stroke: "#5B626B" }));
+
+      // Populate Stratum Table
+      const tbody = document.getElementById("stratum-tbody");
+      tbody.innerHTML = "";
+      report.stratum_breakdown_90.forEach(s => {
+        const tr = document.createElement("tr");
+        const covColor = s.empirical_coverage >= 0.88 ? "#1B5E4A" : "#A63A32";
+        tr.innerHTML = `
+          <td>${s.stratum}</td>
+          <td>${s.sample_count}</td>
+          <td style="color:${covColor};font-weight:600">${(s.empirical_coverage * 100).toFixed(1)}%</td>
+          <td>${s.mean_width_bps.toFixed(1)}</td>
+          <td>${s.winkler_score_bps.toFixed(1)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function runValuation() {
+      const errBox = document.getElementById("err-banner");
+      errBox.style.display = "none";
+      const payload = readFormPayload();
+      try {
+        const [valRes, stressRes] = await Promise.all([
+          fetch("/valuate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
+          fetch("/stress-test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
+        ]);
+        if (!valRes.ok) {
+          const e = await valRes.json();
+          throw new Error(e.detail || "Valuation request failed");
+        }
+        const pred = await valRes.json();
+        const stress = await stressRes.json();
+
+        document.getElementById("k-price").textContent = `₹${pred.point_clean_price.toFixed(3)}`;
+        document.getElementById("k-dirty").textContent = `Dirty: ₹${pred.point_dirty_price.toFixed(3)} | AI: ₹${pred.accrued_interest.toFixed(3)}`;
+        document.getElementById("k-ytm").textContent = `${(pred.point_yield * 100).toFixed(3)}%`;
+        document.getElementById("k-ood").textContent = `OOD: ${pred.ood_distance.toFixed(2)}x | Mult: ${pred.staleness_multiplier.toFixed(2)}x`;
+        const iv90 = pred.intervals["0.9"];
+        document.getElementById("k-band-w").textContent = `${iv90.width_bps.toFixed(1)} bps`;
+        document.getElementById("k-band-p").textContent = `Price: [₹${iv90.price_low.toFixed(2)}, ₹${iv90.price_high.toFixed(2)}]`;
+        document.getElementById("k-dur").textContent = `${pred.modified_duration.toFixed(2)}y ModDur`;
+        document.getElementById("k-greeks").textContent = `Conv: ${pred.convexity.toFixed(2)} | DV01: ₹${pred.dv01.toFixed(4)}`;
+
+        renderTierTag(pred.liquidity_tier);
+        renderWaterfall(pred);
+        renderIntervals(pred);
+        renderStalenessCurve(stress.points);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = "block";
+      }
+    }
+
+    async function init() {
+      const [presetsData, report] = await Promise.all([
+        fetch("/presets").then(r => r.json()),
+        fetch("/calibration-report").then(r => r.json()),
+      ]);
+      state.asOfDate = presetsData.latest_as_of_date;
+      state.presets = presetsData.presets;
+      state.report = report;
+
+      const cqrRow = report.model_comparison.find(r => r.model_name === "Mondrian CQR + OOD (Test)");
+      document.getElementById("m-records").textContent = `${report.dataset_stats.total_records.toLocaleString()} obs`;
+      document.getElementById("m-cov90").textContent = cqrRow ? `${(cqrRow.cov_90 * 100).toFixed(1)}%` : "—";
+      document.getElementById("m-ece").textContent = cqrRow ? cqrRow.ece.toFixed(4) : "—";
+      document.getElementById("m-p99").textContent = `${report.latency_benchmark.single_p99_ms} ms`;
+
+      const pGrid = document.getElementById("preset-grid");
+      state.presets.forEach((p, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "preset-btn" + (idx === 1 ? " active" : "");
+        const b = p.request.bond;
+        btn.innerHTML = `${p.label}<span class="preset-sub">${b.rating} · ${Math.round(p.request.days_since_last_trade)}d stale</span>`;
+        btn.addEventListener("click", () => applyPreset(idx));
+        pGrid.appendChild(btn);
+      });
+
+      document.getElementById("f-stale").addEventListener("input", e => {
+        document.getElementById("lbl-stale").textContent = `${e.target.value} d`;
+      });
+      document.getElementById("f-shock").addEventListener("input", e => {
+        document.getElementById("lbl-shock").textContent = `${e.target.value > 0 ? "+" : ""}${e.target.value} bps`;
+      });
+      document.getElementById("btn-run").addEventListener("click", runValuation);
+
+      renderReliabilityAndTable(report);
+      applyPreset(1);
+    }
+
+    init();
+  </script>
+</body>
+</html>
