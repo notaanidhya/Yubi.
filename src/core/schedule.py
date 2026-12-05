@@ -3,6 +3,7 @@
 from calendar import monthrange
 from dataclasses import dataclass
 from datetime import date
+from functools import lru_cache
 
 from src.core.daycount import year_fraction
 from src.schemas.enums import CouponFrequency
@@ -32,28 +33,36 @@ def _subtract_months(anchor: date, months: int) -> date:
     return date(year, month, min(anchor.day, max_day))
 
 
-def _generate_coupon_periods(bond: BondTermSheet) -> list[tuple[date, date]]:
+@lru_cache(maxsize=4096)
+def _generate_coupon_periods_cached(
+    issue_date: date,
+    maturity_date: date,
+    freq: int,
+) -> tuple[tuple[date, date], ...]:
     """Build chronological coupon accrual periods stepping backward from maturity."""
-    freq = bond.coupon_frequency.value
     if freq == 0:
-        return [(bond.issue_date, bond.maturity_date)]
+        return ((issue_date, maturity_date),)
 
     step_months = 12 // freq
     periods_rev: list[tuple[date, date]] = []
-    cur_end = bond.maturity_date
+    cur_end = maturity_date
     step_idx = 1
 
-    while cur_end > bond.issue_date:
-        prev_start = _subtract_months(bond.maturity_date, step_idx * step_months)
-        if prev_start <= bond.issue_date:
-            periods_rev.append((bond.issue_date, cur_end))
+    while cur_end > issue_date:
+        prev_start = _subtract_months(maturity_date, step_idx * step_months)
+        if prev_start <= issue_date:
+            periods_rev.append((issue_date, cur_end))
             break
         periods_rev.append((prev_start, cur_end))
         cur_end = prev_start
         step_idx += 1
 
     periods_rev.reverse()
-    return periods_rev
+    return tuple(periods_rev)
+
+
+def _generate_coupon_periods(bond: BondTermSheet) -> tuple[tuple[date, date], ...]:
+    return _generate_coupon_periods_cached(bond.issue_date, bond.maturity_date, bond.coupon_frequency.value)
 
 
 def generate_cashflow_schedule(

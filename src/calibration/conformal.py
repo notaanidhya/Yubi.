@@ -133,8 +133,10 @@ class MondrianConformalCalibrator:
             alpha = 1.0 - lvl
             q_lo = _interpolate_quantile_column(q_levels, q_mat, alpha / 2.0)
             q_hi = _interpolate_quantile_column(q_levels, q_mat, 1.0 - alpha / 2.0)
-            sig_lo = np.maximum(min_half_width, med - q_lo) * epistemic
-            sig_hi = np.maximum(min_half_width, q_hi - med) * epistemic
+            base_width = np.maximum(2.0 * min_half_width, q_hi - q_lo)
+            asym = np.clip((med - q_lo) / np.maximum(q_hi - q_lo, 1e-6), 0.25, 0.75)
+            sig_lo = asym * base_width * epistemic
+            sig_hi = (1.0 - asym) * base_width * epistemic
 
             scores = np.maximum((med - y) / sig_lo, (y - med) / sig_hi)
             g_scale = max(0.05, _conformal_quantile(scores, lvl))
@@ -227,8 +229,10 @@ class MondrianConformalCalibrator:
             alpha = 1.0 - lvl
             q_lo = _interpolate_quantile_column(q_levels, q_mat, alpha / 2.0)
             q_hi = _interpolate_quantile_column(q_levels, q_mat, 1.0 - alpha / 2.0)
-            sig_lo = np.maximum(self.min_half_width, med - q_lo) * epistemic
-            sig_hi = np.maximum(self.min_half_width, q_hi - med) * epistemic
+            base_width = np.maximum(2.0 * self.min_half_width, q_hi - q_lo)
+            asym = np.clip((med - q_lo) / np.maximum(q_hi - q_lo, 1e-6), 0.25, 0.75)
+            sig_lo = asym * base_width * epistemic
+            sig_hi = (1.0 - asym) * base_width * epistemic
 
             q_mult = np.empty(len(requests), dtype=np.float64)
             for i, req in enumerate(requests):

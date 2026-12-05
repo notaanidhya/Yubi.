@@ -7,6 +7,9 @@ import pandas as pd
 from lightgbm import LGBMRegressor
 
 DEFAULT_QUANTILES: tuple[float, ...] = (0.025, 0.05, 0.25, 0.50, 0.75, 0.95, 0.975)
+STALENESS_FEATURE_NAMES: frozenset[str] = frozenset(
+    {"log_staleness", "trailing_30d_trade_count", "log_trailing_volume"}
+)
 
 
 class QuantileSpreadModel:
@@ -17,10 +20,12 @@ class QuantileSpreadModel:
         quantiles: Sequence[float] = DEFAULT_QUANTILES,
         models: dict[float, LGBMRegressor] | None = None,
         feature_names: tuple[str, ...] = (),
+        outer_feature_indices: tuple[int, ...] = (),
     ) -> None:
         self.quantiles = tuple(sorted(float(q) for q in quantiles))
         self.models: dict[float, LGBMRegressor] = models or {}
         self.feature_names = feature_names
+        self.outer_feature_indices = outer_feature_indices
 
     @classmethod
     def fit(
@@ -29,10 +34,19 @@ class QuantileSpreadModel:
         target_residuals: np.ndarray,
         quantiles: Sequence[float] = DEFAULT_QUANTILES,
         seed: int = 42,
-        n_estimators: int = 140,
+        n_estimators: int = 120,
     ) -> "QuantileSpreadModel":
-        """Fit independent quantile boosters and lock feature order."""
+        """Fit independent quantile boosters; outer bands omit staleness so CQR scales cleanly."""
         q_tuple = tuple(sorted(float(q) for q in quantiles))
+        feature_names = tuple(str(c) for c in features.columns)
+        outer_indices = tuple(
+            i for i, name in enumerate(feature_names) if name not in STALENESS_FEATURE_NAMES
+        )
+        if not outer_indices:
+            outer_indices = tuple(range(len(feature_names)))
+
+        x_full = features.to_numpy(dtype=np.float64)
+        x_outer = x_full[:, outer_indices]
         y = np.asarray(target_residuals, dtype=np.float64)
         models: dict[float, LGBMRegressor] = {}
 
@@ -41,7 +55,7 @@ class QuantileSpreadModel:
                 objective="quantile",
                 alpha=q,
                 n_estimators=n_estimators,
-                learning_rate=0.06,
+                learning_rate=0.07,
                 num_leaves=31,
                 min_child_samples=25,
                 subsample=0.85,
@@ -50,16 +64,18 @@ class QuantileSpreadModel:
                 reg_alpha=1e-4,
                 reg_lambda=1e-2,
                 random_state=seed + idx,
-                n_jobs=-1,
+                n_jobs=4,
                 verbose=-1,
             )
-            reg.fit(features, y)
+            x_train = x_full if abs(q - 0.50) <= 1e-9 else x_outer
+            reg.fit(x_train, y)
             models[q] = reg
 
         return cls(
             quantiles=q_tuple,
             models=models,
-            feature_names=tuple(str(c) for c in features.columns),
+            feature_names=feature_names,
+            outer_feature_indices=outer_indices,
         )
 
     def predict_quantiles(self, features: pd.DataFrame) -> np.ndarray:
@@ -68,7 +84,16 @@ class QuantileSpreadModel:
             raise RuntimeError("QuantileSpreadModel must be fitted before calling predict_quantiles")
 
         x = features[list(self.feature_names)] if self.feature_names else features
-        cols = [self.models[q].predict(x) for q in self.quantiles]
+        x_full = x.to_numpy(dtype=np.float64)
+        x_outer = x_full[:, self.outer_feature_indices] if self.outer_feature_indices else x_full
+
+        cols = [
+            np.asarray(
+                self.models[q].booster_.predict(x_full if abs(q - 0.50) <= 1e-9 else x_outer),
+                dtype=np.float64,
+            )
+            for q in self.quantiles
+        ]
         raw = np.column_stack(cols)
         # Chernozhukov et al. (2010) row-wise quantile rearrangement eliminates crossings
         return np.sort(raw, axis=1)

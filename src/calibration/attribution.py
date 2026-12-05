@@ -97,8 +97,13 @@ class IlliquidBondValuationEngine:
         p_high_map: dict[float, np.ndarray] = {}
 
         for lvl in req_levels:
-            y_lo = np.clip(base_yield + bounds.lower_residuals[lvl], min_yield, point_y)
-            y_hi = np.clip(base_yield + bounds.upper_residuals[lvl], point_y, max_yield)
+            raw_y_lo = base_yield + bounds.lower_residuals[lvl]
+            raw_y_hi = base_yield + bounds.upper_residuals[lvl]
+            target_width = np.maximum(0.0, raw_y_hi - raw_y_lo)
+
+            y_lo = np.clip(raw_y_lo, min_yield, point_y)
+            # If lower bound hits sovereign floor, preserve calibrated width on the upside
+            y_hi = np.clip(np.maximum(raw_y_hi, y_lo + target_width), point_y, max_yield)
             # Enforce strict non-inversion even after clipping
             y_lo = np.minimum(y_lo, point_y)
             y_hi = np.maximum(y_hi, point_y)
