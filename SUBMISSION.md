@@ -1,8 +1,8 @@
 * **Submission Header:** Problem 2 - Illiquid Asset Valuation & Uncertainty Calibration
 * **Candidate Name:** Aanidhya Patidar
-* **Institution & Roll Identifier:** [College Name | Roll Number]
+* **Institution & Roll Identifier:** VIT Bhopal | 23BAI10642
 * **GitHub Repository Link:** https://github.com/notaanidhya/Yubi.
-* **Target Commit Hash:** [Update with final frozen Commit SHA]
+* **Target Commit Hash:** a002d13 (codebase freeze; final metadata commit on main)
 
 #### 1. Problem Definition
 Corporate debt markets suffer from severe trading sparsity: most bonds trade infrequently ("thin" or "dark" liquidity), causing raw price ML models to fail or invert no-arbitrage laws. We infer fair clean/dirty prices and yields for illiquid fixed-income instruments alongside distribution-free confidence intervals calibrated across credit, liquidity, and out-of-distribution (OOD) risk.
