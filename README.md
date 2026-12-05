@@ -12,6 +12,53 @@ The engine strictly separates **no-arbitrage fixed-income mathematics** from **r
 
 ```mermaid
 flowchart TB
+    subgraph L1["1. Ingestion and Canonical Contracts"]
+        A1["Multi-Regime Market Simulator (Normal / Steep / Inverted / Crisis)"]
+        A2["External Evaluation Loader (CSV / Parquet / JSON / JSONL)"]
+        B["Pydantic v2 Domain Schemas (TermSheet / SovereignQuote / Request)"]
+        A1 --> B
+        A2 --> B
+    end
+
+    subgraph L2["2. Deterministic Fixed-Income and Curve Kernel"]
+        C["Day-Count and Schedule Engine (ACT/ACT, 30/360, Stubs)"]
+        D["NSS Sovereign Curve Fitter (Variable Projection + L-BFGS-B)"]
+        E["BatchCashFlowTable Vectorized Pricer (Price, ModDur, Convexity, DV01)"]
+        C --> E
+    end
+
+    subgraph L3["3. Hierarchical Spread Surface and Quantile ML"]
+        F["Empirical-Bayes Spread Matrix (PAVA Monotonicity AAA to BB)"]
+        G["Mahalanobis cKDTree Comparables (OOD Distance + Dispersion)"]
+        H["7-Quantile CPU LightGBM (Chernozhukov Non-Crossing Sort)"]
+        F --> H
+        G --> H
+    end
+
+    subgraph L4["4. Mondrian Conformal Calibration and Attribution"]
+        I["Mondrian CQR Calibrator (Rating Tier x Liquidity Bucket)"]
+        J["Epistemic Staleness and OOD Scaling + Sovereign-Floor Preservation"]
+        K["Additive Attribution and Band Mapper (50% / 90% / 95%)"]
+        I --> J
+        J --> K
+    end
+
+    subgraph L5["5. Verification, Benchmarks and Serving"]
+        M1["CLI Benchmark Runner (Coverage / Winkler90 / ECE / Latency)"]
+        M2["FastAPI Service and Workbench UI (Offline SVG Charts + Sliders)"]
+        M3["Hypothesis and Crisis Stress Suite (30 Property and Unit Tests)"]
+    end
+
+    B --> C
+    B --> D
+    B --> G
+    D --> F
+    H --> I
+    E --> K
+    K --> M1
+    K --> M2
+    K --> M3
+
     classDef ingest fill:#EDE9E0,stroke:#5B626B,stroke-width:1.5px,color:#1E242B
     classDef core fill:#E6F0EC,stroke:#1B5E4A,stroke-width:1.6px,color:#1E242B
     classDef ml fill:#E8EFF5,stroke:#2F5572,stroke-width:1.6px,color:#1E242B
@@ -19,51 +66,12 @@ flowchart TB
     classDef out fill:#FCFBF8,stroke:#1E242B,stroke-width:1.6px,color:#1E242B
     classDef stress fill:#F7E6E4,stroke:#A63A32,stroke-width:1.6px,color:#1E242B
 
-    subgraph L1["1. Ingestion & Canonical Contracts"]
-        A1["Multi-Regime Market Simulator\n(Normal / Steep / Inverted / Crisis)"]:::ingest
-        A2["External Evaluation Loader\n(CSV / Parquet / JSON / JSONL)"]:::ingest
-        B["Pydantic v2 Domain Schemas\n(BondTermSheet / SovereignQuote / ValuationRequest)"]:::ingest
-        A1 --> B
-        A2 --> B
-    end
-
-    subgraph L2["2. Deterministic Fixed-Income & Curve Kernel"]
-        C["Day-Count & Schedule Engine\n(ACT/ACT ICMA & ISDA, 30/360, Stubs)"]:::core
-        D["NSS Sovereign Curve Fitter\n(Variable Projection + L-BFGS-B)"]:::core
-        E["BatchCashFlowTable Vectorized Pricer\n(Clean/Dirty Price, ModDur, Convexity, DV01)"]:::core
-        B --> C
-        B --> D
-        C --> E
-    end
-
-    subgraph L3["3. Hierarchical Spread Surface & Quantile ML"]
-        F["Empirical-Bayes Credit Spread Matrix\n(PAVA Monotonicity: AAA < ... < BB)"]:::ml
-        G["Mahalanobis cKDTree Comparable Index\n(OOD Distance + Local Dispersion)"]:::ml
-        H["7-Quantile CPU LightGBM Residuals\n(Chernozhukov Non-Crossing Sort)"]:::ml
-        D --> F
-        B --> G
-        F --> H
-        G --> H
-    end
-
-    subgraph L4["4. Mondrian Conformal Calibration & Attribution"]
-        I["Mondrian CQR Calibrator\n(Rating Tier x Liquidity Bucket)"]:::cal
-        J["Epistemic Staleness & OOD Multiplier\n+ Sovereign-Floor Upside Preservation"]:::cal
-        K["Additive Attribution & Band Mapper\n(RF + Matrix + Illiquidity + ML Residual)"]:::cal
-        H --> I
-        I --> J
-        J --> K
-        E --> K
-    end
-
-    subgraph L5["5. Verification, Benchmarks & Serving"]
-        L1_out["CLI Benchmark Runner\n(Coverage / Winkler90 / ECE / Latency)"]:::out
-        L2_out["FastAPI Service & Workbench UI\n(Offline SVG Charts + Stress Sliders)"]:::out
-        L3_out["Hypothesis & Crisis Stress Suite\n(30 Automated Property & Unit Tests)"]:::stress
-        K --> L1_out
-        K --> L2_out
-        K --> L3_out
-    end
+    class A1,A2,B ingest
+    class C,D,E core
+    class F,G,H ml
+    class I,J,K cal
+    class M1,M2 out
+    class M3 stress
 ```
 
 ---
