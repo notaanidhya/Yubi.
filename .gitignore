@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+artifacts/
+outputs/
+*.log
+.DS_Store
+
+# Local guidelines, plans, and scratch artifacts (excluded from submission repo)
+CHALLENGE_GUIDELINES.md
+*plan*.md
+*strategy*.md
+scratch/
+
